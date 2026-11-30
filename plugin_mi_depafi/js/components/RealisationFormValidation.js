@@ -1,6 +1,7 @@
 import Alpine from 'alpinejs';
 
 Alpine.data('RealisationFormValidation', () => ({
+    isSubmitting: false,
     formErrors: {
         resource: false,
         location: false,
@@ -57,7 +58,9 @@ Alpine.data('RealisationFormValidation', () => ({
         if (firstError) {
             event.preventDefault();
             document.querySelector(this.formData[firstError].focusSelector)?.focus();
+            return;
         }
+        this.isSubmitting = true;
     },
     isEmpty(name) {
         return !this.formData[name].value.trim();
