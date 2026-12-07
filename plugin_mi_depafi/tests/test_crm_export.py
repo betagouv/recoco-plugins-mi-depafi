@@ -1,7 +1,10 @@
+import datetime
+
 import pytest
 from django.conf import settings
 from django.contrib.sites.models import Site
 from django.contrib.sites.shortcuts import get_current_site
+from django.db.models import Count
 from django.shortcuts import resolve_url
 from guardian.shortcuts import assign_perm
 from model_bakery import baker
@@ -10,8 +13,9 @@ from recoco.apps.geomatics.models import Department
 from recoco.utils import login
 
 from ..conftest import make_project_on_site
+from ..filters import CrmRealisationFilter, RealisationFilter
 from ..models import Realisation, RealisationLike
-from .conftest import crm_list_url, csv_url, make_resource
+from .conftest import crm_list_url, csv_url, make_published_realisation, make_resource
 
 # ---------------------------------------------------------------------------
 # CRM access control (list + CSV export)
@@ -213,3 +217,78 @@ def test_crm_csv_is_empty_for_invalid_filter(request, client):
     content = response.content.decode("utf-8-sig")
     assert content.startswith("Intitulé,")
     assert "Action visible" not in content
+
+
+# ---------------------------------------------------------------------------
+# CRM filter (sorting)
+# ---------------------------------------------------------------------------
+
+
+def crm_filterset(data):
+    """CRM filterset on a queryset annotated with like_count, as the CRM views do."""
+    queryset = Realisation.on_site.annotate(like_count=Count("likes", distinct=True))
+    return CrmRealisationFilter(data=data, queryset=queryset)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "ordering,expected",
+    [("-like_count", ["many", "few"]), ("like_count", ["few", "many"])],
+)
+def test_crm_filter_orders_by_like_count(request, ordering, expected):
+    realisations = {
+        "few": make_published_realisation(request),
+        "many": make_published_realisation(request),
+    }
+    site = Site.objects.get_current()
+    baker.make(RealisationLike, site=site, realisation=realisations["few"])
+    baker.make(
+        RealisationLike, site=site, realisation=realisations["many"], _quantity=3
+    )
+
+    filterset = crm_filterset({"ordering": ordering})
+
+    assert filterset.is_valid()
+    assert list(filterset.qs) == [realisations[key] for key in expected]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "ordering,expected", [("-date", ["recent", "old"]), ("date", ["old", "recent"])]
+)
+def test_crm_filter_orders_by_date(request, ordering, expected):
+    realisations = {
+        "old": make_published_realisation(request),
+        "recent": make_published_realisation(request),
+    }
+    Realisation.objects.filter(pk=realisations["old"].pk).update(
+        date=datetime.date(2020, 1, 1)
+    )
+    Realisation.objects.filter(pk=realisations["recent"].pk).update(
+        date=datetime.date(2024, 1, 1)
+    )
+
+    filterset = crm_filterset({"ordering": ordering})
+
+    assert list(filterset.qs) == [realisations[key] for key in expected]
+
+
+@pytest.mark.django_db
+def test_crm_filter_keeps_parent_filters_with_ordering(request):
+    make_published_realisation(request)
+    draft = make_published_realisation(request)
+    Realisation.objects.filter(pk=draft.pk).update(status=Realisation.DRAFT)
+
+    filterset = crm_filterset(
+        {"status": [Realisation.DRAFT], "ordering": "-like_count"}
+    )
+
+    assert list(filterset.qs) == [draft]
+
+
+@pytest.mark.django_db
+def test_crm_filter_rejects_unknown_ordering():
+    filterset = crm_filterset({"ordering": "resource__title"})
+
+    assert not filterset.is_valid()
+    assert "ordering" in filterset.errors

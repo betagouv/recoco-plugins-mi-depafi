@@ -11,49 +11,82 @@
     {% include "crm/fragments/navigation.html" with plugin_mi_depafi=True %}
     <div x-data="{ breadcrumbs: { links: [{url: '{% url 'crm-site-dashboard' %}', title: 'Admin'}], current: 'Réalisations' } }"
          class="fr-p-0">{% include "tools/breadcrumb.html" %}</div>
+
+         <h1 class="fr-h3 fr-px-5v fr-pt-1w">
+             <!-- Result number -->
+             Liste des réalisations 
+             {% with count=paginator.count %}
+                {% if count %}
+                    - {{ count }} réalisation{{ count|pluralize }} trouvée{{ count|pluralize }}
+                {% else %}
+                    Aucun résultat
+                {% endif %}
+             {% endwith %}
+         </h1>
     <div x-data="Crm" class="d-flex fr-px-0 crm">
         <div class="w-100 d-flex flex-column justify-content-start list-crm crm-list-scroll">
-            <form method="get"
-                  action="{% url 'plugin_mi_depafi:crm-realisation-list' %}"
-                  class="w-100">
-                <div class="realisation-list-crm__filters fr-px-5v fr-pb-5v">
-                    <div class="d-flex align-items-center">
-                        <span class="list-crm__projects-count-label">
-                            {% include "plugin_mi_depafi/fragments/realisation_count_label.html" %}
-                        </span>
+            <div class="realisation-list-crm__filters fr-px-5v fr-pb-5v">
+                <form method="get"
+                      action="{% url 'plugin_mi_depafi:crm-realisation-list' %}"
+                      class="w-100 d-flex flex-column gap-3">
+                    <!-- First filter line -->
+                    <div class="realisation-list-crm__filters-section justify-content-between">
+                        <div class="d-flex w-75">
+                            <!-- Search bar -->
+                            <div class="w-40 position-relative">
+                                {% include "projects/project/fragments/search_bar.html" with name="q" value=request.GET.q placeholder="Rechercher parmi les réalisations" show_search_button=True %}
+                            </div>
+                            <!-- Sort selector -->
+                            <div class="fr-ml-2w">
+                                {% include "fragments/filter_generic.html" with label="Trier par" queryparam="ordering" current_value=request.GET.ordering|default:default_sort a11y_label="Sélectionnez un mode de tri pour les réalisations" values=sort_options extra_classes="fr-select-group--sm" %}
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2" x-data="$store.moreFilterBtn.setFilterVisibility({{ more_filters_active|yesno:'true,false' }})">
+                            <!-- More filter button -->
+                            {% include "fragments/more_filter_btn.html" %}
+                            
+                            <!-- Download btn CSV -->
+                            <a class="fr-btn fr-btn--sm fr-icon-download-line fr-btn--icon-left text-nowrap"
+                               href="{% url 'plugin_mi_depafi:crm-realisation-csv' %}{% querystring page=None %}"
+                               download="realisations.csv">Télécharger en CSV</a>
+                        </div>
                     </div>
-                    <div style="flex: 1; min-width: 200px; position: relative;">
-                        {% include "projects/project/fragments/search_bar.html" with name="q" value=request.GET.q placeholder="Rechercher" show_search_button=True %}
+                    <!-- Second filter line (displayed on demand) -->
+                    <div class="realisation-list-crm__filters-section"
+                         x-show="$store.moreFilterBtn.isAllFilterVisible">
+                        <!-- Perimeter filter -->
+                        <div class="fr-mr-2w">
+                            {% include "fragments/filter_generic.html" with label="Périmètre" queryparam="perimeter" default_option="Tous les périmètres" a11y_label="Sélectionnez un perimètre pour filtrer les sites" values=perimeter current_value=request.GET.perimeter rounded_version=True extra_classes="fr-select-group--sm" %}
+                        </div>
+                        <!-- Department filter -->
+                        <div x-data="DepartmentsFilterWrapper({{ selected_departments|default:'[]' }})"
+                             @is-select-all-departments="onSelectAll($event.detail)"
+                             @selected-departments="onSelected($event.detail)"
+                             @user-close-selector="$nextTick(() => $el.closest('form').submit())">
+                            <template x-for="code in (allSelected ? [] : selectedCodes)" :key="code">
+                                <input type="hidden" name="departments" :value="code">
+                            </template>
+                            {% include "projects/project/fragments/departments_selector/departments_selector.html" with label_filter="Localisation :" filter_by_regions=True select_all=False selected_departments=selected_departments extra_classes="font-size-14px inline-chevron" %}
+                        </div>
+                        <!-- Status filter -->
+                        <div class="fr-ml-2w">
+                            {% include "fragments/filter_generic.html" with label="Statut" queryparam="status" default_option="Tous les statuts" a11y_label="Sélectionnez un statut pour filtrer les réalisations" values=status_options current_value=request.GET.status rounded_version=True extra_classes="fr-select-group--sm" %}
+                        </div>
                     </div>
-                    {% include "fragments/filter_generic.html" with label="Périmètre" queryparam="perimeter" default_option="Tous les périmètres" a11y_label="Sélectionnez un perimètre pour filtrer les sites" values=perimeter current_value=request.GET.perimeter rounded_version=True %}
-                    <div x-data="DepartmentsFilterWrapper({{ selected_departments|default:'[]' }})"
-                         @is-select-all-departments="onSelectAll($event.detail)"
-                         @selected-departments="onSelected($event.detail)"
-                         @user-close-selector="$nextTick(() => $el.closest('form').submit())">
-                        <template x-for="code in (allSelected ? [] : selectedCodes)" :key="code">
-                            <input type="hidden" name="departments" :value="code">
-                        </template>
-                        {% include "projects/project/fragments/departments_selector/departments_selector.html" with label_filter="Localisation :" filter_by_regions=True select_all=False selected_departments=selected_departments extra_classes="inline-chevron" %}
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <label class="fr-label fr-mb-0 text-nowrap" for="status-filter">Statut :</label>
-                        <select class="fr-select fr-select--sm fr-mt-0 w-auto rounded-pill bg-white shadow-none specific-border-solid1pxE5E5E5"
-                                id="status-filter"
-                                name="status"
-                                onchange="this.form.submit()">
-                            <option value="">Tous</option>
-                            <option value="draft"
-                                    {% if request.GET.status == "draft" %}selected{% endif %}>Brouillon</option>
-                            <option value="published"
-                                    {% if request.GET.status == "published" %}selected{% endif %}>Publié</option>
-                        </select>
-                    </div>
-                    <a class="fr-btn fr-btn--sm fr-icon-download-line fr-btn--icon-left"
-                       style="white-space: nowrap;"
-                       href="{% url 'plugin_mi_depafi:crm-realisation-csv' %}{% querystring page=None %}"
-                       download="realisations.csv">Télécharger en CSV</a>
+                </form>
+                <!-- Third filter line -->
+                <div class="realisation-list-crm__filters-section">
+                    <!-- TODO  Badges filter summary -->
+
+                    <!-- Reset filter -->
+                    {% if display_reset_filter_option %}
+                        <a href="{% url 'plugin_mi_depafi:crm-realisation-list' %}"
+                            class="fr-btn fr-btn--sm fr-btn--tertiary-no-outline fr-icon-refresh-line fr-btn--icon-left text-nowrap fr-ml-1w"
+                            title="Réinitialiser la recherche et les filtres"
+                            data-test-id="reset-filters">Réinitialiser la recherche</a>
+                    {% endif %}
                 </div>
-            </form>
+            </div>
             <div class="fr-mb-2w table-responsive fr-px-5v fr-pb-5v">
                 <table class="project-table w-100">
                     <caption class="fr-ml-2v">
