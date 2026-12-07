@@ -12,13 +12,13 @@
     <div x-data="{ breadcrumbs: { links: [{url: '{% url 'crm-site-dashboard' %}', title: 'Admin'}], current: 'Réalisations' } }"
          class="fr-p-0">{% include "tools/breadcrumb.html" %}</div>
     <div x-data="Crm" class="d-flex fr-px-0 crm">
-        <div class="w-100 d-flex flex-column justify-content-start project-list-crm crm-list-scroll">
+        <div class="w-100 d-flex flex-column justify-content-start list-crm crm-list-scroll">
             <form method="get"
                   action="{% url 'plugin_mi_depafi:crm-realisation-list' %}"
                   class="w-100">
-                <div class="project-list-crm__filters fr-px-5v fr-pb-5v">
+                <div class="realisation-list-crm__filters fr-px-5v fr-pb-5v">
                     <div class="d-flex align-items-center">
-                        <span class="project-list-crm__projects-count-label">
+                        <span class="list-crm__projects-count-label">
                             {% include "plugin_mi_depafi/fragments/realisation_count_label.html" %}
                         </span>
                     </div>
