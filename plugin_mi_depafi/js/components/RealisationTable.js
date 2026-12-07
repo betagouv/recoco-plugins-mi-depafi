@@ -3,7 +3,7 @@ import htmx from 'htmx.org';
 import _ from 'lodash';
 
 import '@core/css/crm/table.scss';
-import '@core/css/crm/projectList.scss';
+import '@core/css/crm/crmList.scss';
 
 Alpine.data('RealisationTable', () => ({
   htmx,
