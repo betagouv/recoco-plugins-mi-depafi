@@ -88,3 +88,19 @@ class RealisationFilter(django_filters.FilterSet):
             project__depafi_profiles__site=Site.objects.get_current(),
             project__depafi_profiles__perimeter=value,
         )
+
+
+class CrmRealisationFilter(RealisationFilter):
+    """CRM list filter: adds sorting, `like_count` is annotated by the CRM views."""
+
+    ordering = django_filters.OrderingFilter(
+        label="Trier par",
+        fields=(
+            ("created_at", "created_at"),
+            ("date", "date"),
+            ("like_count", "like_count"),
+        ),
+    )
+
+    class Meta(RealisationFilter.Meta):
+        fields = [*RealisationFilter.Meta.fields, "ordering"]

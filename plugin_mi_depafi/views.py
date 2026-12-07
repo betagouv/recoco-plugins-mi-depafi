@@ -15,7 +15,7 @@ from recoco.apps.projects.views.detail import ProjectDetailBaseView
 from recoco.apps.resources.models import Resource
 from recoco.utils import has_perm, has_perm_or_403
 
-from .filters import RealisationFilter
+from .filters import CrmRealisationFilter, RealisationFilter
 from .forms import DepafiProjectPerimeterForm, RealisationForm
 from .models import (
     DepafiProject,
@@ -473,7 +473,7 @@ class CrmRealisationMixin(UserPassesTestMixin):
     without the `use_crm` permission get a 403.
     """
 
-    filterset_class = RealisationFilter
+    filterset_class = CrmRealisationFilter
     permission_denied_message = "L'information demandée n'est pas disponible"
 
     def test_func(self):
@@ -483,6 +483,7 @@ class CrmRealisationMixin(UserPassesTestMixin):
         return (
             Realisation.on_site.filter(project__project_sites__site=self.request.site)
             .select_related("resource__category", "project__commune")
+            .annotate(like_count=Count("likes", distinct=True))
             .order_by("-created_at")
             .distinct()
         )
@@ -495,17 +496,50 @@ class CrmRealisationListView(CrmRealisationMixin, FilterView):
     context_object_name = "realisations"
     paginate_by = 25
 
-    def get_queryset(self):
-        return super().get_queryset().annotate(like_count=Count("likes", distinct=True))
+    sort_options = [
+        ("-created_at", "Date de création (plus récent en premier)"),
+        ("created_at", "Date de création (plus ancien en premier)"),
+        ("-date", "Date de réalisation (plus récent en premier)"),
+        ("date", "Date de réalisation (plus ancien en premier)"),
+        ("-like_count", "Nombre de likes (plus aimé en premier)"),
+        ("like_count", "Nombre de likes (moins aimé en premier)"),
+    ]
+    default_sort = "-created_at"
+
+    status_options = [
+        ("draft", "Brouillon"),
+        ("published", "Publié"),
+    ]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         selected_departments = []
+        more_filters_active = False
+        display_reset_filter_option = False
         if self.filterset.is_valid():
-            departments = self.filterset.form.cleaned_data.get("departments") or []
+            cleaned_data = self.filterset.form.cleaned_data
+            departments = cleaned_data.get("departments") or []
             selected_departments = [department.code for department in departments]
+            # Expand filter section in template min one is already in use
+            more_filters_active = bool(
+                cleaned_data.get("perimeter")
+                or cleaned_data.get("status")
+                or selected_departments
+            )
+
+            ordering = cleaned_data.get("ordering") or [self.default_sort]
+            display_reset_filter_option = bool(
+                more_filters_active
+                or cleaned_data.get("q")
+                or ordering != [self.default_sort]
+            )
         context["selected_departments"] = selected_departments
+        context["more_filters_active"] = more_filters_active
+        context["display_reset_filter_option"] = display_reset_filter_option
         context["perimeter"] = self.filterset.form.fields["perimeter"].choices
+        context["sort_options"] = self.sort_options
+        context["default_sort"] = self.default_sort
+        context["status_options"] = self.status_options
         return context
 
 
