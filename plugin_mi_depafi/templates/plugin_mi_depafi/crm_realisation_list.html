@@ -17,7 +17,7 @@
              Liste des réalisations 
              {% with count=paginator.count %}
                 {% if count %}
-                    - {{ count }} réalisation{{ count|pluralize }}
+                    - {{ count }} réalisation{{ count|pluralize }} trouvée{{ count|pluralize }}
                 {% else %}
                     Aucun résultat
                 {% endif %}
